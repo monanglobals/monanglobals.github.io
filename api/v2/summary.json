@@ -4,15 +4,15 @@
     "name": "G-Radar M1 Test Company",
     "time_zone": "Etc/UTC",
     "url": "",
-    "updated_at": "2026-12-10T15:16:06.000Z"
+    "updated_at": "2026-12-10T16:26:23.000Z"
   },
   "components": [
     {
       "id": "payments-api",
       "name": "Payments API",
-      "status": "operational",
+      "status": "major_outage",
       "created_at": "2026-12-09T00:00:00.000Z",
-      "updated_at": "2026-12-10T15:16:06.000Z",
+      "updated_at": "2026-12-10T16:26:23.000Z",
       "position": 1,
       "description": null,
       "showcase": true,
@@ -36,10 +36,35 @@
       "only_show_if_degraded": false
     }
   ],
-  "incidents": [],
+  "incidents": [
+    {
+      "id": "m1-20261210T1626",
+      "name": "Payments API unavailable (G-Radar M1 test)",
+      "status": "investigating",
+      "impact": "critical",
+      "created_at": "2026-12-10T16:26:23.000Z",
+      "updated_at": "2026-12-10T16:26:23.000Z",
+      "started_at": "2026-12-10T16:26:23.000Z",
+      "resolved_at": null,
+      "monitoring_at": null,
+      "shortlink": "",
+      "page_id": "gradar-m1-test",
+      "components": [],
+      "incident_updates": [
+        {
+          "id": "m1-20261210T1626-investigating",
+          "status": "investigating",
+          "body": "The Payments API is unavailable. This is a test of the G-Radar alert path.",
+          "created_at": "2026-12-10T16:26:23.000Z",
+          "updated_at": "2026-12-10T16:26:23.000Z",
+          "display_at": "2026-12-10T16:26:23.000Z"
+        }
+      ]
+    }
+  ],
   "scheduled_maintenances": [],
   "status": {
-    "indicator": "none",
-    "description": "All Systems Operational"
+    "indicator": "critical",
+    "description": "Major System Outage"
   }
 }
