@@ -7,10 +7,14 @@
 // - operational: every component operational, no incident.
 // - outage: "Payments API" in major_outage and one ongoing critical incident, named after the minute it starts.
 // - resolved: the same incident (read from the current summary in <dir>) resolved, with `resolved_at`, and every
-//   component operational again. Only valid right after `outage`.
+//   component operational again. Only valid right after `outage`, or again on the `resolved` it wrote.
 //
 // The output is a function of the state, the time (`--at`, the current time by default) and, for `resolved`, the
 // current summary: the same arguments write the same bytes. `--out` defaults to the `site` folder next to this script.
+//
+// Idempotent for a repeated `outage` or `resolved`: when the current summary is exactly what this script wrote for
+// that state (an ongoing outage, or its incident resolved), it is kept byte for byte, whatever `--at` says. A rerun of
+// the publish workflow after a failed publish then writes nothing new and succeeds.
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -48,16 +52,39 @@ function parseArgs(argv) {
 
 const summaryPath = (out) => join(out, 'api', 'v2', 'summary.json');
 
-function currentIncident(out) {
-  let summary;
+/** The current summary, its text and parsed value, or null when there is none or it is not JSON. */
+function current(out) {
   try {
-    summary = JSON.parse(readFileSync(summaryPath(out), 'utf8'));
+    const text = readFileSync(summaryPath(out), 'utf8');
+    return { text, summary: JSON.parse(text) };
   } catch {
-    fail('resolved needs the current summary of an outage');
+    return null;
   }
-  const ongoing = Array.isArray(summary.incidents)
-    ? summary.incidents.find((i) => i.status !== 'resolved')
-    : null;
+}
+
+const incidentsOf = (summary) => (Array.isArray(summary?.incidents) ? summary.incidents : []);
+const serialize = (summary) => `${JSON.stringify(summary, null, 2)}\n`;
+
+/**
+ * The current summary when it already is `state` as this script writes it: the same bytes the script would have
+ * written at that state's own time. Anything else, edited by hand or another state, is not reused.
+ */
+function unchanged(state, now) {
+  if (now === null || (state !== 'outage' && state !== 'resolved')) return null;
+  const incidents = incidentsOf(now.summary);
+  const [only] = incidents;
+  if (incidents.length !== 1 || typeof only?.id !== 'string' || typeof only.started_at !== 'string')
+    return null;
+  let expected = null;
+  if (state === 'outage' && only.status === 'investigating') expected = outageSummary(only.started_at);
+  if (state === 'resolved' && only.status === 'resolved' && typeof only.resolved_at === 'string')
+    expected = resolvedSummary(only, only.resolved_at);
+  return expected !== null && serialize(expected) === now.text ? now.summary : null;
+}
+
+function ongoingIncident(now) {
+  if (now === null) fail('resolved needs the current summary of an outage');
+  const ongoing = incidentsOf(now.summary).find((i) => i.status !== 'resolved');
   if (!ongoing) fail('resolved needs an ongoing incident: set outage first');
   return ongoing;
 }
@@ -86,14 +113,22 @@ function incident(id, startedAt, at, resolved) {
   };
 }
 
-function summaryOf(state, at, out) {
+const outageSummary = (at) =>
+  summaryOf('outage', at, [incident(`m1-${at.replace(/[-:]/g, '').slice(0, 13)}`, at, at, false)]);
+const resolvedSummary = (ongoing, at) =>
+  summaryOf('resolved', at, [incident(ongoing.id, ongoing.started_at, at, true)]);
+
+function summaryFor(state, at, out) {
+  const now = current(out);
+  const same = unchanged(state, now);
+  if (same !== null) return same;
+  if (state === 'operational') return summaryOf(state, at, []);
+  if (state === 'outage') return outageSummary(at);
+  return resolvedSummary(ongoingIncident(now), at);
+}
+
+function summaryOf(state, at, incidents) {
   const down = state === 'outage';
-  const incidents =
-    state === 'operational'
-      ? []
-      : state === 'outage'
-        ? [incident(`m1-${at.replace(/[-:]/g, '').slice(0, 13)}`, at, at, false)]
-        : [((i) => incident(i.id, i.started_at, at, true))(currentIncident(out))];
   return {
     page: { ...PAGE, url: '', updated_at: at },
     components: COMPONENTS.map((c) => ({
@@ -164,9 +199,9 @@ const HOME = `<!doctype html>
 `;
 
 const { state, out, at } = parseArgs(process.argv.slice(2));
-const summary = summaryOf(state, at, out);
+const summary = summaryFor(state, at, out);
 mkdirSync(join(out, 'api', 'v2'), { recursive: true });
-writeFileSync(summaryPath(out), `${JSON.stringify(summary, null, 2)}\n`);
+writeFileSync(summaryPath(out), serialize(summary));
 writeFileSync(join(out, 'status.html'), statusHtml(summary));
 writeFileSync(join(out, 'index.html'), HOME);
-process.stdout.write(`${state} at ${at}: ${summaryPath(out)}\n`);
+process.stdout.write(`${state} at ${summary.page.updated_at}: ${summaryPath(out)}\n`);
