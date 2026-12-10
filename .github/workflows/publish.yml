@@ -21,10 +21,7 @@ on:
           - resolved
 
 permissions:
-  actions: read
   contents: write
-  pages: write
-  id-token: write
 
 # One run at a time, in dispatch order: `outage` then `resolved` both run, the second after the first ends. GitHub keeps
 # at most one waiting run per group, so a third dispatch while one waits replaces the waiting one.
@@ -35,9 +32,6 @@ concurrency:
 jobs:
   publish:
     runs-on: ubuntu-latest
-    environment:
-      name: github-pages
-      url: ${{ steps.deployment.outputs.page_url }}
     env:
       STATE: ${{ inputs.state }}
       BRANCH: ${{ github.ref_name }}
@@ -70,9 +64,8 @@ jobs:
           done
           echo "Could not push the state after 5 attempts" >&2
           exit 1
-      - uses: actions/configure-pages@v6
-      - uses: actions/upload-pages-artifact@v5
-        with:
-          path: site
-      - id: deployment
-        uses: actions/deploy-pages@v5
+      # Serve the site from the gh-pages branch (Pages source: Deploy from a branch, gh-pages, root). The branch holds
+      # only the contents of `site`, so /api/v2/summary.json is at the host root.
+      - name: Publish site to gh-pages
+        run: |
+          git push --force origin "$(git subtree split --prefix site HEAD):refs/heads/gh-pages"
