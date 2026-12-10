@@ -10,7 +10,9 @@
 # Settings, Pages, Source must be "Deploy from a branch", branch `gh-pages`, folder `/ (root)`.
 #
 # GitHub documents that a push made with the workflow's GITHUB_TOKEN does not trigger a Pages build, so after the push
-# the workflow requests one explicitly (`POST /repos/{owner}/{repo}/pages/builds`, which needs `pages: write`). That
+# the workflow requests one explicitly (`POST /repos/{owner}/{repo}/pages/builds`, which needs `pages: write`). When
+# the push does start a build anyway, the requested one cancels it: the builds API then lists the cancelled one as
+# `errored` ("Page build failed.") next to the requested one `built`, for the same commit, which is expected. The build
 # request fails while Pages is not set to `gh-pages`: either create `gh-pages` and set the source before the first
 # run, or set it after the first run created the branch and run the workflow again with the same state.
 #
