@@ -1,0 +1,45 @@
+{
+  "page": {
+    "id": "gradar-m1-test",
+    "name": "G-Radar M1 Test Company",
+    "time_zone": "Etc/UTC",
+    "url": "",
+    "updated_at": "2026-12-09T00:00:00.000Z"
+  },
+  "components": [
+    {
+      "id": "payments-api",
+      "name": "Payments API",
+      "status": "operational",
+      "created_at": "2026-12-09T00:00:00.000Z",
+      "updated_at": "2026-12-09T00:00:00.000Z",
+      "position": 1,
+      "description": null,
+      "showcase": true,
+      "group_id": null,
+      "page_id": "gradar-m1-test",
+      "group": false,
+      "only_show_if_degraded": false
+    },
+    {
+      "id": "pix",
+      "name": "Pix",
+      "status": "operational",
+      "created_at": "2026-12-09T00:00:00.000Z",
+      "updated_at": "2026-12-09T00:00:00.000Z",
+      "position": 2,
+      "description": null,
+      "showcase": true,
+      "group_id": null,
+      "page_id": "gradar-m1-test",
+      "group": false,
+      "only_show_if_degraded": false
+    }
+  ],
+  "incidents": [],
+  "scheduled_maintenances": [],
+  "status": {
+    "indicator": "none",
+    "description": "All Systems Operational"
+  }
+}

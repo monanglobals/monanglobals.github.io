@@ -1,0 +1,77 @@
+# Template, not a workflow of this repository (it lives outside .github/workflows on purpose).
+#
+# Copy it to `.github/workflows/publish.yml` of the repository that hosts the M1 test status page (decision D2,
+# docs/runbooks/m1-test-alert.md), together with `set-state.mjs` and the `site` folder. The summary must be served at
+# `/api/v2/summary.json` of the host root, so the host is a user or organization site (`<owner>.github.io`, from a
+# repository named exactly that) or a custom domain, never a project site under `/<repo>`.
+#
+# Actions, "Publish test status page", Run workflow, pick the state. Settings, Pages, Source must be "GitHub Actions".
+name: Publish test status page
+
+on:
+  workflow_dispatch:
+    inputs:
+      state:
+        description: 'State of the test company status page'
+        required: true
+        type: choice
+        options:
+          - operational
+          - outage
+          - resolved
+
+permissions:
+  contents: write
+  pages: write
+  id-token: write
+
+# One run at a time, in dispatch order: `outage` then `resolved` both run, the second after the first ends. GitHub keeps
+# at most one waiting run per group, so a third dispatch while one waits replaces the waiting one.
+concurrency:
+  group: test-status-page
+  cancel-in-progress: false
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    env:
+      STATE: ${{ inputs.state }}
+      BRANCH: ${{ github.ref_name }}
+    steps:
+      # The branch tip when this run starts, not the commit that triggered it: a run that waited behind another one
+      # reads the state that run wrote (`resolved` needs the ongoing incident of `outage`).
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.ref }}
+          fetch-depth: 0
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      # The committed site is the current state. If the branch moved meanwhile (the push is not a fast-forward), the
+      # state is written again on the new tip, up to 5 times; only this run's own clone is reset.
+      - name: Write and commit the state
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          for attempt in 1 2 3 4 5; do
+            git fetch origin "$BRANCH"
+            git reset --hard "origin/$BRANCH"
+            node set-state.mjs "$STATE" --out site
+            git add site
+            if git diff --cached --quiet; then exit 0; fi
+            git commit -m "Test status page: $STATE"
+            if git push origin "HEAD:$BRANCH"; then exit 0; fi
+            echo "The branch moved (attempt $attempt): writing the state again on the new tip"
+            sleep 5
+          done
+          echo "Could not push the state after 5 attempts" >&2
+          exit 1
+      - uses: actions/configure-pages@v5
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: site
+      - id: deployment
+        uses: actions/deploy-pages@v4
