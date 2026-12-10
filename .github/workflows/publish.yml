@@ -5,7 +5,19 @@
 # `/api/v2/summary.json` of the host root, so the host is a user or organization site (`<owner>.github.io`, from a
 # repository named exactly that) or a custom domain, never a project site under `/<repo>`.
 #
-# Actions, "Publish test status page", Run workflow, pick the state. Settings, Pages, Source must be "GitHub Actions".
+# The site is published from a branch: the workflow commits the state to `site` on the dispatched branch and then
+# force-pushes the contents of `site` alone as the `gh-pages` branch, so `api/v2/summary.json` is at the host root.
+# Settings, Pages, Source must be "Deploy from a branch", branch `gh-pages`, folder `/ (root)`.
+#
+# GitHub documents that a push made with the workflow's GITHUB_TOKEN does not trigger a Pages build, so after the push
+# the workflow requests one explicitly (`POST /repos/{owner}/{repo}/pages/builds`, which needs `pages: write`). That
+# request fails while Pages is not set to `gh-pages`: either create `gh-pages` and set the source before the first
+# run, or set it after the first run created the branch and run the workflow again with the same state.
+#
+# The artifact path (actions/configure-pages, upload-pages-artifact and deploy-pages) is not used: on the QA host the
+# upload finalized but deploy-pages found no `github-pages` artifact in the run, on every version tried.
+#
+# Actions, "Publish test status page", Run workflow, pick the state.
 name: Publish test status page
 
 on:
@@ -22,9 +34,11 @@ on:
 
 permissions:
   contents: write
+  pages: write
 
-# One run at a time, in dispatch order: `outage` then `resolved` both run, the second after the first ends. GitHub keeps
-# at most one waiting run per group, so a third dispatch while one waits replaces the waiting one.
+# One run at a time: a run waits until the one in progress ends. The group serializes runs but does not promise they
+# start in dispatch order, and GitHub keeps at most one waiting run per group, so a dispatch while one waits replaces
+# the waiting one. Dispatch the next state only after the previous run ended.
 concurrency:
   group: test-status-page
   cancel-in-progress: false
@@ -64,8 +78,14 @@ jobs:
           done
           echo "Could not push the state after 5 attempts" >&2
           exit 1
-      # Serve the site from the gh-pages branch (Pages source: Deploy from a branch, gh-pages, root). The branch holds
-      # only the contents of `site`, so /api/v2/summary.json is at the host root.
+      # The `gh-pages` branch holds only the contents of `site`. Forced: it is derived from the dispatched branch and
+      # never edited by hand. Runs also when the state was already committed, so a lost publish is repaired.
       - name: Publish site to gh-pages
         run: |
           git push --force origin "$(git subtree split --prefix site HEAD):refs/heads/gh-pages"
+      # Not left to the push: a push with the GITHUB_TOKEN is documented not to start a Pages build.
+      - name: Request a Pages build
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh api -X POST "repos/$GITHUB_REPOSITORY/pages/builds"
